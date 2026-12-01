@@ -50,14 +50,15 @@ class BaseModuleService:
         ]
         if missing:
             return None, missing
-        rows = store.rows(self.MODULE)
-        entry = {"id": max((int(row.get("id", 0)) for row in rows), default=0) + 1}
+        entry = {"id": self._next_id()}
         entry.update({field: values.get(field) for field in self.LIST_FIELDS})
         entry["status"] = self.STATUS_ORDER[0]
         entry["pending"] = True
         entry["abnormal"] = False
-        rows.append(entry)
-        return entry, []
+        return store.insert_entry(self.MODULE, entry), []
+
+    def _next_id(self) -> int:
+        return max((int(row.get("id", 0)) for row in store.rows(self.MODULE)), default=0) + 1
 
     def run_action(self, entry_id: int, action: str) -> tuple[dict[str, Any] | None, str]:
         entry = store.find(self.MODULE, entry_id)
@@ -66,10 +67,19 @@ class BaseModuleService:
         target = self.ACTION_RULES.get(action)
         if target is None:
             return None, f"动作「{action}」不属于{self.MODULE}可执行范围"
-        entry["status"] = target
-        entry["pending"] = target != self.STATUS_ORDER[-1]
-        entry["abnormal"] = action in self.NEGATIVE_ACTIONS
-        return entry, f"{self.ENTITY}已{action}"
+        updated = store.update_entry(
+            self.MODULE,
+            entry_id,
+            {
+                "status": target,
+                "pending": target != self.STATUS_ORDER[-1],
+                "abnormal": action in self.NEGATIVE_ACTIONS,
+            },
+            action=action,
+        )
+        if updated is None:
+            return None, f"{self.ENTITY} {entry_id} 不存在或已归档"
+        return updated, f"{self.ENTITY}已{action}"
 
     def domain_snapshot(self) -> dict[str, Any]:
         """返回本模块的状态统计与业务对象，供其他模块读取。"""

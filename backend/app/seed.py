@@ -14,6 +14,7 @@ SEED_ROWS: dict[str, list[dict[str, Any]]] = {
             "status": "已启用",
             "pending": False,
             "abnormal": False,
+            "路线编号": "ROUTE-2026-001",
             "路线名称": "云顶山脊巡护线A段",
             "覆盖区域": "云顶山北坡核心区",
             "路线长度": "12.5公里",
@@ -28,6 +29,7 @@ SEED_ROWS: dict[str, list[dict[str, Any]]] = {
             "status": "已启用",
             "pending": False,
             "abnormal": False,
+            "路线编号": "ROUTE-2026-002",
             "路线名称": "河谷湿地巡护线B段",
             "覆盖区域": "清水河湿地保护区",
             "路线长度": "8.3公里",
@@ -42,6 +44,7 @@ SEED_ROWS: dict[str, list[dict[str, Any]]] = {
             "status": "待确认",
             "pending": True,
             "abnormal": False,
+            "路线编号": "ROUTE-2026-003",
             "路线名称": "东岭实验区拓展线",
             "覆盖区域": "东岭实验缓冲区",
             "路线长度": "15.7公里",
@@ -56,6 +59,7 @@ SEED_ROWS: dict[str, list[dict[str, Any]]] = {
             "status": "已废止",
             "pending": False,
             "abnormal": True,
+            "路线编号": "ROUTE-2026-004",
             "路线名称": "西山旧防火通道",
             "覆盖区域": "西岭采伐迹地",
             "路线长度": "6.0公里",
@@ -173,6 +177,21 @@ SEED_ROWS: dict[str, list[dict[str, Any]]] = {
             "线索状态": "已结案",
             "备注说明": "涉及人员已行政处罚",
             "linked_route_id": 1,
+        },
+        {
+            "id": 4,
+            "status": "待审核",
+            "pending": True,
+            "abnormal": True,
+            "线索编号": "ILLE-2026-004",
+            "违法类型": "非法占用湿地",
+            "发现地点": "清水河湿地南码头（路线B段）",
+            "发现时间": "2026-11-28",
+            "取证情况": "南码头外侧新增临时围堰，面积约300平方米，已拍照取证",
+            "移交单位": "待移交",
+            "线索状态": "现场保护中",
+            "备注说明": "河谷湿地巡护员王永康报送，等待审核移交",
+            "linked_route_id": 2,
         },
     ],
     "habitat": [
@@ -951,3 +970,70 @@ SEED_ROWS: dict[str, list[dict[str, Any]]] = {
         },
     ],
 }
+
+# ---------------------------------------------------------------------------
+# 巡护交接记录（线路存量迁移时随路线一起进入新库）
+# ---------------------------------------------------------------------------
+# 每条交接把一个既有的巡护路线编号交给下一位巡护员/单位。
+# 迁移时按 receipt_no 幂等写入，重复导入不会产生重复记录。
+SEED_ROUTE_HANDOVERS: list[dict[str, Any]] = [
+    {
+        "receipt_no": "HO-2026-002",
+        "route_code": "ROUTE-2026-002",
+        "route_name": "河谷湿地巡护线B段",
+        "from_operator": "巡护员王永康",
+        "to_operator": "保护站值班组",
+        "handover_state": "已接收",
+        "received_at": "2026-11-20T09:30:00+00:00",
+        "note": "河谷湿地日常巡护交接，含南码头点位钥匙",
+        "source": "memory",
+        "created_at": "2026-11-19T16:00:00+00:00",
+    },
+    {
+        "receipt_no": "HO-2026-001",
+        "route_code": "ROUTE-2026-001",
+        "route_name": "云顶山脊巡护线A段",
+        "from_operator": "巡护员李雪梅",
+        "to_operator": "巡护队长陈志强",
+        "handover_state": "已接收",
+        "received_at": "2026-11-10T08:15:00+00:00",
+        "note": "云顶山脊A段交接，CAME-0003电池已更换",
+        "source": "memory",
+        "created_at": "2026-11-09T17:20:00+00:00",
+    },
+]
+
+
+# ---------------------------------------------------------------------------
+# 违法线索办理回执（审核移交的幂等凭据）
+# ---------------------------------------------------------------------------
+# 回执只认 receipt_no；同一线索重复导入按 receipt_no 去重。
+# evidence_state：已受理 / 待补证据 / 已确认移交 / 待审核。
+SEED_CLUE_RECEIPTS: list[dict[str, Any]] = [
+    {
+        "receipt_no": "RC-2026-001",
+        "clue_code": "ILLE-2026-001",
+        "action": "审核移交",
+        "evidence_state": "已确认移交",
+        "evidence": "捕鸟网3张、诱捕器1台（照片12张，入库单WZ-2026-011）",
+        "handed_to": "XX森林公安分局",
+        "operator": "管理局张科长",
+        "accepted_at": "2026-10-08T10:05:00+00:00",
+        "note": "河谷湿地原线上已移交线索，保留作历史对照",
+        "source": "memory",
+        "created_at": "2026-10-08T10:05:00+00:00",
+    },
+    {
+        "receipt_no": "RC-2026-004",
+        "clue_code": "ILLE-2026-004",
+        "action": "审核移交",
+        "evidence_state": "待补证据",
+        "evidence": "临时围堰照片8张，尚缺面积测量和施工方信息",
+        "handed_to": "",
+        "operator": "管理局张科长",
+        "accepted_at": None,
+        "note": "河谷湿地新增待审线索，审核移交前需补齐证据",
+        "source": "memory",
+        "created_at": "2026-11-29T09:00:00+00:00",
+    },
+]

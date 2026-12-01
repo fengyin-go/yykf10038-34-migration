@@ -9,3 +9,6 @@ backend:
 
 frontend:
 	cd frontend && npm run dev
+
+drill:
+	cd backend && ./scripts/cutover_drill.sh

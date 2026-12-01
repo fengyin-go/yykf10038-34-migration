@@ -5,6 +5,10 @@ services:
       - "8000:8000"
     environment:
       - APP_ENV=local
+      # 切换状态、SQLite 新库和内存侧流水都落在这个目录，重启容器不丢。
+      - PATROL_VAR_DIR=/srv/app/var
+    volumes:
+      - patrol-data:/srv/app/var
   frontend:
     build: ./frontend
     ports:
@@ -14,3 +18,6 @@ services:
       VITE_PROXY_TARGET: http://backend:8000
     depends_on:
       - backend
+
+volumes:
+  patrol-data:

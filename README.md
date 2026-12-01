@@ -16,9 +16,15 @@
 │   └── vite.config.ts        dev server 配置（open: false）
 ├── backend/                  FastAPI（Python） 后端
 │   ├── app/routers/resource.py  通用查询/导出/登记/动作接口
+│   ├── app/routers/migration.py 迁移联、交接回执、切换/恢复/回滚接口
 │   ├── app/services/<key>.py    每个模块独立领域逻辑
 │   ├── app/services/base.py     共享服务骨架
-│   └── app/store.py          内存数据仓库与示例数据
+│   ├── app/services/migration.py 存量迁移编排
+│   ├── app/store.py          数据仓库门面（内存 / SQLite 分派）
+│   ├── app/memory_store.py   内存旧端
+│   ├── app/sqlite_store.py   SQLite 新端
+│   ├── app/runtime.py        运行期后端状态与旧端流水
+│   └── var/                  运行期目录（状态文件、SQLite 库、流水），已忽略
 ├── .gitignore
 └── docker-compose.yml
 ```
@@ -70,6 +76,67 @@ npm run dev
 | 志愿者管理 | `volunteer` | 志愿者 | 姓名、专业背景、服务领域 |
 | 疫病监测 | `disease` | 监测记录 | 监测物种、疑似症状、样本送检 |
 | 植被恢复 | `restoration` | 恢复记录 | 恢复区域、恢复面积、种植物种 |
+
+## 巡护路线 / 违法线索的 SQLite 迁移
+
+巡护路线和违法线索可以从内存旧端切换到 SQLite 新端，切换前后原接口（列表、详情、动作、
+跨模块查询）保持兼容：路线号 `ROUTE-2026-00x`、线索号 `ILLE-2026-00x` 与原路线引用
+`linked_route_id` 都可回查。其余 18 个模块仍留在内存，不受影响。
+
+运行期文件默认落 `backend/var/`，可用环境变量覆盖：
+
+| 变量 | 作用 |
+| --- | --- |
+| `PATROL_VAR_DIR` | 状态文件、SQLite 库、内存流水所在目录 |
+| `PATROL_DB_PATH` | 单独指定 SQLite 文件 |
+| `PATROL_STORE` | 强制开机后端 `memory` / `sqlite`（优先级低于状态文件） |
+
+### 切换流程
+
+```bash
+# 1. 导入存量到新库（不翻转读路径），可用 route_code 只迁一条路线
+curl -X POST localhost:8000/api/migration/start -H 'Content-Type: application/json' \
+  -d '{"route_code":"ROUTE-2026-002"}'
+
+# 2. 核对新库：记录数、自然键、交接接收状态、回执证据
+curl -X POST localhost:8000/api/migration/verify -d '{}' -H 'Content-Type: application/json'
+
+# 3. 重放切换窗口内旧端流水、校验，然后翻转运行期后端
+curl -X POST localhost:8000/api/migration/commit -d '{}' -H 'Content-Type: application/json'
+
+# 中断后恢复（迁移联停在 pending_commit 时可重复调用）
+curl -X POST localhost:8000/api/migration/recover -d '{}' -H 'Content-Type: application/json'
+
+# 重复导入同一批存量：只补缺，不重复建记录，不覆盖已受理证据
+curl -X POST localhost:8000/api/migration/reimport -d '{}' -H 'Content-Type: application/json'
+
+# 回滚到内存旧端（新库保留备查；旧端流水按种子+流水重建）
+curl -X POST localhost:8000/api/migration/rollback -d '{}' -H 'Content-Type: application/json'
+```
+
+### 回执与交接
+
+- `GET /api/patrol_route/{id}/handovers`：巡护交接记录，按回执号 `HO-...` 去重；
+  已接收的交接保留原 `received_at`，重复导入不降级。
+- `GET /api/illegal_clue/{id}/receipts`：线索办理回执，按回执号 `RC-...` 去重；
+  `evidence_state` 区分 `待补证据` / `已受理` / `已确认移交`。
+- `POST /api/illegal_clue/{id}/handover`：凭原回执续办审核移交（拒绝跨线索复用回执，
+  待补证据的回执不能直接确认）。
+- `POST /api/migration/resume`：在迁移联范围内按原线索编号续办。
+- `GET /api/migration/links/{link_no}`：迁移联核对，返回原编号 → 迁入 ID、
+  原路线引用、已接收交接，以及每个线索的证据与待补项。
+- `GET /api/cross/route/{id}/evidence`：巡护路线反查实际迁入的证据、交接与待补项。
+- `GET /api/migration/status`、`GET /api/storage/status`：当前后端与两端计数。
+
+### 本地演练
+
+`make drill`（或 `cd backend && ./scripts/cutover_drill.sh`）会用临时目录和独立端口
+起两次 uvicorn，完整走一遍：旧页受理但暂扣审核回信 → 硬杀进程模拟切换中断 →
+恢复并持原回执续办 → 重复导入 → 重启新库进程核对 → 回滚核对旧端交接。
+
+- 同一批存量重复导入不会产生重复记录（自然键：路线编号/线索编号；回执号：`HO-*`/`RC-*`）；
+- 已受理/已确认移交的证据不被重复导入或滞后流水覆盖；
+- 切换或导入中断后，迁移联与旧端流水会留在 `var/` 中，恢复接口据此续办。
 
 ## 约定
 

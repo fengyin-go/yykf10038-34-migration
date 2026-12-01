@@ -86,6 +86,51 @@
       </form>
     </div>
 
+    <section
+      v-if="meta.key === 'patrol_route' || meta.key === 'illegal_clue'"
+      class="cross-section receipt-panel"
+      data-testid="receipt-panel"
+    >
+      <h3>{{ meta.key === 'patrol_route' ? '巡护交接记录' : '线索办理回执' }}</h3>
+      <p class="page-desc">
+        {{ meta.key === 'patrol_route'
+          ? '迁移时随路线一并迁入；已接收的交接保持原接收时间，重复导入不降级。'
+          : '审核移交回执按回执号去重；已受理证据不会被重复导入覆盖。' }}
+      </p>
+      <div v-if="receiptRows.length" class="receipt-list">
+        <article
+          v-for="item in receiptRows"
+          :key="String(item.receipt_no)"
+          class="receipt-item"
+          :data-testid="`receipt-${item.receipt_no}`"
+        >
+          <header>
+            <strong>{{ item.receipt_no }}</strong>
+            <span class="tag">{{ item.handover_state ?? item.evidence_state }}</span>
+          </header>
+          <p>{{ item.note ?? item.evidence ?? '—' }}</p>
+          <p v-if="meta.key === 'patrol_route'">
+            路线：{{ item.route_code }}　{{ item.from_operator ?? '' }} → {{ item.to_operator ?? '' }}
+            <span v-if="item.received_at">　接收于 {{ item.received_at }}</span>
+          </p>
+          <p v-else>
+            线索：{{ item.clue_code }}　移交单位：{{ item.handed_to || '—' }}
+            <span v-if="item.accepted_at">　受理于 {{ item.accepted_at }}</span>
+          </p>
+          <button
+            v-if="meta.key === 'illegal_clue' && item.evidence_state === '已受理'"
+            class="btn"
+            type="button"
+            :data-testid="`resume-${item.receipt_no}`"
+            @click="resumeHandover(item)"
+          >
+            凭回执续办审核移交
+          </button>
+        </article>
+      </div>
+      <p v-else class="empty-state">当前没有{{ meta.key === 'patrol_route' ? '巡护交接' : '办理回执' }}记录</p>
+    </section>
+
     <footer class="page-foot">
       <span>共 {{ total }} 条{{ meta.name }}记录</span>
       <span v-if="errorMessage" class="error-text">{{ errorMessage }}</span>
@@ -100,7 +145,10 @@ import {
   createEntry,
   downloadEntries,
   listEntries,
+  loadClueReceipts,
+  loadRouteHandovers,
   moduleMeta,
+  resumeClueHandover,
   runAction as applyAction,
 } from '@/api/backend-service'
 import type { EntryRow } from '@/data/types'
@@ -115,6 +163,7 @@ const filterFields = meta.fields.slice(0, 3)
 const showCreate = ref(false)
 const creating = ref(false)
 const createValues = ref<Record<string, string>>({})
+const receiptRows = ref<Record<string, any>[]>([])
 const stats = computed(() => [
   { label: meta.metrics[0], value: total.value },
   { label: meta.metrics[1], value: rows.value.filter((row) => row.status === meta.statuses[1]).length },
@@ -182,8 +231,42 @@ async function reload() {
     const payload = await listEntries(meta.key, filters.value)
     rows.value = payload.items
     total.value = payload.total
+    await reloadReceipts(payload.items.map((row) => Number(row.id)))
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '业务列表读取失败'
+  }
+}
+
+async function reloadReceipts(ids: number[]) {
+  if (meta.key === 'patrol_route') {
+    const collected: Record<string, any>[] = []
+    for (const id of ids) {
+      const result = await loadRouteHandovers(id)
+      collected.push(...(result.handovers ?? []))
+    }
+    receiptRows.value = collected
+  } else if (meta.key === 'illegal_clue') {
+    const collected: Record<string, any>[] = []
+    for (const id of ids) {
+      const result = await loadClueReceipts(id)
+      collected.push(...(result.receipts ?? []))
+    }
+    receiptRows.value = collected
+  }
+}
+
+async function resumeHandover(item: Record<string, any>) {
+  errorMessage.value = ''
+  try {
+    const clue = rows.value.find((row) => String(row['线索编号']) === String(item.clue_code))
+    if (!clue) throw new Error('列表中没有对应线索')
+    const handedTo = window.prompt('移交单位', String(item.handed_to || 'XX森林公安分局'))
+    if (!handedTo) return
+    const result = await resumeClueHandover(Number(clue.id), String(item.receipt_no), handedTo)
+    if (!result.ok) throw new Error(result.message)
+    await reload()
+  } catch (error) {
+    errorMessage.value = error instanceof Error ? error.message : '续办失败'
   }
 }
 

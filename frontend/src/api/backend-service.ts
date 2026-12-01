@@ -85,3 +85,41 @@ export async function loadReportSummary(reportId: number): Promise<any> {
   if (!response.ok) throw new Error('报告汇总加载失败')
   return await response.json()
 }
+
+// --- 迁移联 / 巡护交接 / 线索回执 ---
+
+export async function loadMigrationStatus(): Promise<any> {
+  const response = await request('/api/migration/status')
+  if (!response.ok) throw new Error('迁移状态读取失败')
+  return await response.json()
+}
+
+export async function loadMigrationLink(linkNo: string): Promise<any> {
+  const response = await request(`/api/migration/links/${encodeURIComponent(linkNo)}`)
+  if (!response.ok) throw new Error('迁移联读取失败')
+  return await response.json()
+}
+
+export async function loadRouteHandovers(routeId: number): Promise<any> {
+  const response = await request(`/api/patrol_route/${routeId}/handovers`)
+  if (!response.ok) throw new Error('巡护交接读取失败')
+  return await response.json()
+}
+
+export async function loadClueReceipts(clueId: number): Promise<any> {
+  const response = await request(`/api/illegal_clue/${clueId}/receipts`)
+  if (!response.ok) throw new Error('线索回执读取失败')
+  return await response.json()
+}
+
+export async function resumeClueHandover(
+  clueId: number,
+  receiptNo: string,
+  handedTo: string,
+): Promise<ActionResult> {
+  const response = await request(`/api/illegal_clue/${clueId}/handover`, {
+    method: 'POST',
+    body: JSON.stringify({ receipt_no: receiptNo, handed_to: handedTo }),
+  })
+  return await response.json()
+}

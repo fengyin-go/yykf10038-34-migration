@@ -109,3 +109,6 @@ desktop.ini
 !**/.env.example
 !.env.example
 # END LOCAL BUILD EXCLUSIONS
+
+# ===== 迁移运行期文件（切换状态 / SQLite 库 / 内存流水） =====
+backend/var/

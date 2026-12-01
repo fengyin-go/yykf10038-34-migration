@@ -42,10 +42,12 @@ class TestRouteIllegalClues:
     """巡护路线 → 违法线索 数据流"""
 
     def test_route_2_has_illegal_clue(self):
-        """路线B段应有关联的违法线索（ILLE-2026-001）"""
+        """路线B段应关联已移交与待审两条违法线索"""
         records, msg = route_illegal_clues(2)
-        assert len(records) == 1
-        assert records[0]["线索编号"] == "ILLE-2026-001"
+        codes = {r["线索编号"] for r in records}
+        assert "ILLE-2026-001" in codes
+        assert "ILLE-2026-004" in codes
+        assert len(records) == 2
 
     def test_route_1_has_illegal_clue(self):
         """路线A段应有非法采集线索"""
